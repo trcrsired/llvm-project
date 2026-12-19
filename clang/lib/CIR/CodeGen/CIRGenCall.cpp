@@ -1791,7 +1791,7 @@ RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
             }
             builder.createStore(loc, payload, scope.errorSlot);
             // Branching out of the enclosing scopes runs their cleanups.
-            cir::GotoOp::create(builder, loc, scope.handlerLabel);
+            cir::GotoOp::create(builder, loc, cir::LabelAttr::get(&getMLIRContext(), scope.handlerLabel));
           },
           [&](mlir::OpBuilder &b, mlir::Location elseLoc) {
             cir::YieldOp::create(b, elseLoc);

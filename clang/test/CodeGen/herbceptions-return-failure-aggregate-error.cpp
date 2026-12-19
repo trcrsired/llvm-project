@@ -15,7 +15,7 @@ struct E1 { W x; };
 // CHECK:       %[[SLOT:.*]] = alloca i64, align 8
 // CHECK:       %[[ERR:.*]] = alloca %struct.E1, align 8
 // The error is built in its own storage...
-// CHECK:       getelementptr inbounds nuw %struct.E1, ptr %[[ERR]]
+// CHECK:       getelementptr inbounds nuw i8, ptr %[[ERR]], i64 0
 // ...and copied into the slot, limited to the slot's width.
 // CHECK:       call void @llvm.memcpy{{.*}}(ptr {{.*}}%[[SLOT]], ptr {{.*}}%[[ERR]], i64 8
 W f(int n) return_failure{E1} {

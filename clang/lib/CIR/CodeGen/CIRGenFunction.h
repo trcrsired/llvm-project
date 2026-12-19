@@ -1312,6 +1312,9 @@ public:
   /// enforced. Null when the current function needs no such wrapper.
   cir::TryOp ehSpecTryOp;
 
+  /// Whether emitStartEHSpec pushed a terminate scope for the wrapper above.
+  bool ehSpecPushedTerminate = false;
+
   /// Whether the wrapper opened by emitStartEHSpec is a terminate scope, whose
   /// handler calls std::terminate() for any escaping exception, rather than the
   /// filter of a dynamic exception specification.

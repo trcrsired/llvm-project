@@ -205,6 +205,7 @@ void CIRGenFunction::emitStartEHSpec(const Decl *d) {
     // cir.eh.terminate lowers to.
     handlerAttrs.push_back(cir::CatchAllAttr::get(&getMLIRContext()));
     ehStack.pushTerminate();
+    ehSpecPushedTerminate = true;
   } else if (herbceptionLegacyConv) {
     // A `throws` function's legacy conversion catches every C++ exception
     // escaping the body and fabricates a std::error from it.
@@ -270,8 +271,10 @@ void CIRGenFunction::emitEndEHSpec(const Decl *) {
   if (!ehSpecTryOp)
     return;
 
-  if (inEHSpecTerminateScope())
+  if (ehSpecPushedTerminate) {
     ehStack.popTerminate();
+    ehSpecPushedTerminate = false;
+  }
 
   cir::TryOp tryOp = ehSpecTryOp;
   ehSpecTryOp = cir::TryOp();
@@ -336,7 +339,7 @@ void CIRGenFunction::emitCXXThrowExpr(const CXXThrowExpr *e) {
       }
       throwScope.forceCleanup();
 
-      cir::GotoOp::create(builder, loc, scope.handlerLabel);
+      cir::GotoOp::create(builder, loc, cir::LabelAttr::get(&getMLIRContext(), scope.handlerLabel));
       // A throw marks the end of the block; create a new one for codegen
       // after the throw statement.
       builder.createBlock(builder.getBlock()->getParent());
@@ -1034,7 +1037,7 @@ CIRGenFunction::emitHerbceptionCatchTry(const CXXTryStmt &s) {
     }
     convertScope.forceCleanup();
 
-    cir::GotoOp::create(builder, tryLoc, target->label);
+    cir::GotoOp::create(builder, tryLoc, cir::LabelAttr::get(&getMLIRContext(), target->label));
     if (tryBodyRes.failed()) {
       herbceptionCatchScopes.truncate(savedScopes);
       return mlir::failure();
@@ -1049,7 +1052,7 @@ CIRGenFunction::emitHerbceptionCatchTry(const CXXTryStmt &s) {
   // Fall through the try body into the continuation.
   if (!builder.getBlock()->mightHaveTerminator() ||
       !builder.getBlock()->back().hasTrait<mlir::OpTrait::IsTerminator>())
-    cir::GotoOp::create(builder, getLoc(s.getEndLoc()), contLabel);
+    cir::GotoOp::create(builder, getLoc(s.getEndLoc()), cir::LabelAttr::get(&getMLIRContext(), contLabel));
 
   // Emit the handlers. They are reached only through the routing above, so
   // each one starts a fresh block behind a cir.label. While handler k's body
@@ -1063,7 +1066,7 @@ CIRGenFunction::emitHerbceptionCatchTry(const CXXTryStmt &s) {
     const HandlerInfo *nextH =
         hi + 1 < handlers.size() ? &handlers[hi + 1] : nullptr;
     builder.createBlock(builder.getBlock()->getParent());
-    cir::LabelOp::create(builder, getLoc(h.stmt->getCatchLoc()), h.label);
+    cir::LabelOp::create(builder, getLoc(h.stmt->getCatchLoc()), cir::LabelAttr::get(&getMLIRContext(), h.label));
 
     // A bare `throw throws` inside this handler rethrows the error the
     // handler was entered with, so the slot it was routed through is the
@@ -1147,7 +1150,7 @@ CIRGenFunction::emitHerbceptionCatchTry(const CXXTryStmt &s) {
                          /*isInitializer=*/false);
       }
       cir::GotoOp::create(builder, getLoc(h.stmt->getCatchLoc()),
-                          nextH->label);
+                          cir::LabelAttr::get(&getMLIRContext(), nextH->label));
     }
     herbceptionCatchScopes.truncate(pushedScopes);
     if (bodyRes.failed())
@@ -1158,13 +1161,13 @@ CIRGenFunction::emitHerbceptionCatchTry(const CXXTryStmt &s) {
     mlir::Block *block = builder.getBlock();
     if (block->empty() ||
         !block->back().hasTrait<mlir::OpTrait::IsTerminator>())
-      cir::GotoOp::create(builder, getLoc(h.stmt->getEndLoc()), contLabel);
+      cir::GotoOp::create(builder, getLoc(h.stmt->getEndLoc()), cir::LabelAttr::get(&getMLIRContext(), contLabel));
   }
 
   // The continuation point, reached from the end of the try body or the end
   // of any handler.
   builder.createBlock(builder.getBlock()->getParent());
-  cir::LabelOp::create(builder, getLoc(s.getEndLoc()), contLabel);
+  cir::LabelOp::create(builder, getLoc(s.getEndLoc()), cir::LabelAttr::get(&getMLIRContext(), contLabel));
 
   return mlir::success();
 }
@@ -1347,7 +1350,7 @@ CIRGenFunction::emitMixedHerbceptionCatchTry(const CXXTryStmt &s) {
   // Fall through the try body into the continuation.
   if (!builder.getBlock()->mightHaveTerminator() ||
       !builder.getBlock()->back().hasTrait<mlir::OpTrait::IsTerminator>())
-    cir::GotoOp::create(builder, getLoc(s.getEndLoc()), contLabel);
+    cir::GotoOp::create(builder, getLoc(s.getEndLoc()), cir::LabelAttr::get(&getMLIRContext(), contLabel));
 
   // Emit the herbception handlers at function level behind their labels,
   // reached only through the routing above. Each body is wrapped in a
@@ -1358,7 +1361,7 @@ CIRGenFunction::emitMixedHerbceptionCatchTry(const CXXTryStmt &s) {
     const HandlerInfo *nextH =
         k + 1 < herbs.size() ? &herbs[k + 1] : nullptr;
     builder.createBlock(builder.getBlock()->getParent());
-    cir::LabelOp::create(builder, getLoc(h.stmt->getCatchLoc()), h.label);
+    cir::LabelOp::create(builder, getLoc(h.stmt->getCatchLoc()), cir::LabelAttr::get(&getMLIRContext(), h.label));
 
     // A bare `throw throws` inside this handler rethrows the error the
     // handler was entered with.
@@ -1414,7 +1417,7 @@ CIRGenFunction::emitMixedHerbceptionCatchTry(const CXXTryStmt &s) {
                          nextH->slot, Qualifiers(),
                          /*isInitializer=*/false);
       }
-      cir::GotoOp::create(builder, tryLoc, nextH->label);
+      cir::GotoOp::create(builder, tryLoc, cir::LabelAttr::get(&getMLIRContext(), nextH->label));
     }
 
     if (hbodyRes.failed())
@@ -1423,13 +1426,13 @@ CIRGenFunction::emitMixedHerbceptionCatchTry(const CXXTryStmt &s) {
     handlerScope.forceCleanup();
     if (!builder.getBlock()->mightHaveTerminator() ||
         !builder.getBlock()->back().hasTrait<mlir::OpTrait::IsTerminator>())
-      cir::GotoOp::create(builder, getLoc(h.stmt->getEndLoc()), contLabel);
+      cir::GotoOp::create(builder, getLoc(h.stmt->getEndLoc()), cir::LabelAttr::get(&getMLIRContext(), contLabel));
   }
 
   // The continuation point, reached from the end of the try body or the end
   // of any handler.
   builder.createBlock(builder.getBlock()->getParent());
-  cir::LabelOp::create(builder, getLoc(s.getEndLoc()), contLabel);
+  cir::LabelOp::create(builder, getLoc(s.getEndLoc()), cir::LabelAttr::get(&getMLIRContext(), contLabel));
 
   return mlir::success();
 }
@@ -1536,7 +1539,7 @@ RValue CIRGenFunction::emitHerbceptionTry(const CXXTryExpr *E) {
             payload = builder.createLoad(loc, Address(casted, slotTy, align));
           }
           builder.createStore(loc, payload, scope.errorSlot);
-          cir::GotoOp::create(builder, loc, scope.handlerLabel);
+          cir::GotoOp::create(builder, loc, cir::LabelAttr::get(&getMLIRContext(), scope.handlerLabel));
         } else if (curFnInfo && curFnInfo->hasThrowsReturn()) {
           // Auto-propagate. A `return_failure{E}` call's error converts to
           // std::error via error_domain<E>::domain()/code(E) unless the

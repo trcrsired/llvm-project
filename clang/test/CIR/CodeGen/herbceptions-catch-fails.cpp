@@ -24,17 +24,17 @@ int bar(int x) return_failure{int} {
 // CHECK:         %{{.*}} = call { i32, i1 } @_Z3barDEiEi
 // CIR-LABEL: define dso_local noundef i32 @_Z3fooi(i32 noundef %0)
 // CIR:         %{{.*}} = call { i32, i8 } @_Z3barDEiEi
-// CIR:         getelementptr inbounds nuw %struct.__herb_catch_fails, ptr %{{.*}}, i32 0, i32 2
+// CIR:         getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // CIR:         zext i1 %{{.*}} to i8
 // CIR:         store i8 %{{.*}}, ptr %{{.*}}
-// CIR:         getelementptr inbounds nuw %struct.__herb_catch_fails, ptr %{{.*}}, i32 0, i32 0
+// CIR:         getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // CIR:         store i32 %{{.*}}, ptr %{{.*}}
 // CHECK:         %[[VAL:.*]] = extractvalue { i32, i1 } %{{.*}}, 0
 // CHECK:         %[[DISC:.*]] = extractvalue { i32, i1 } %{{.*}}, 1
-// CHECK:         getelementptr inbounds nuw %struct.__herb_catch_fails, ptr %{{.*}}, i32 0, i32 2
+// CHECK:         getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // CHECK:         %[[FAILED:.*]] = zext i1 %[[DISC]] to i8
 // CHECK:         store i8 %[[FAILED]], ptr %{{.*}}, align 4
-// CHECK:         getelementptr inbounds nuw %struct.__herb_catch_fails, ptr %{{.*}}, i32 0, i32 0
+// CHECK:         getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // CHECK:         store i32 %[[VAL]], ptr %{{.*}}, align 4
 int foo(int x) {
   auto e = catch return_failure(bar(x));
