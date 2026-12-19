@@ -1787,7 +1787,7 @@ void CodeGenFunction::EmitHerbceptionThrow(const Expr *ErrorValue,
       Scope = &HerbceptionCatchScopes.back();
       Dst = Scope->ErrorSlot;
     } else if (CurFnInfo && CurFnInfo->hasThrowsReturn()) {
-      Dst = ReturnValue;
+      Dst = HerbceptionErrorSlot;
     } else {
       // A bare `throw throws` in the last `catch throws` handler of a plain
       // (non-throws) function has nowhere to send the error: the remaining
@@ -1846,22 +1846,25 @@ void CodeGenFunction::EmitHerbceptionThrow(const Expr *ErrorValue,
   assert(CurFnInfo && CurFnInfo->hasThrowsReturn() &&
          "herbception throw outside a throws function");
   assert(ReturnValue.isValid() && "throws function has no return value slot");
+  assert(HerbceptionErrorSlot.isValid() &&
+         "throws function has no error staging slot");
 
-  // Evaluate the error value into the return slot, then take the error path:
-  // run the scope cleanups and branch to the return block with the
-  // discriminant set to true.
+  // Evaluate the error value into the error staging slot, then take the error
+  // path: branch through the scope cleanups to the return block with the
+  // discriminant set to true. Staging the error separately matters when an
+  // NRVO local lives in the return slot: the cleanups still need to destroy
+  // that object, and the epilogue moves the staging error into the ABI return
+  // location only after they have run.
   RunCleanupsScope ThrowScope(*this);
+  Address ErrDst = HerbceptionErrorSlot;
 
   if (FnRetTy->isVoidType()) {
-    // A void throws function returns {E, i1}; the payload slot holds the
+    // A void throws function returns {E, i1}; the error slot holds the
     // error value (std::error / E). Store the error expression into it.
-    EmitAnyExprToMem(EV, ReturnValue, Qualifiers(), /*IsInitializer=*/false);
+    EmitAnyExprToMem(EV, ErrDst, Qualifiers(), /*IsInitializer=*/false);
   } else if (getEvaluationKind(EV->getType()) == TEK_Scalar) {
     llvm::Value *V = EmitScalarExpr(EV);
-    // Coerce the error value to the return slot type. The {T, i1} payload
-    // slot is sized for the return type, so truncate/bitcast to avoid a
-    // wider store corrupting adjacent stack slots.
-    llvm::Type *SlotTy = ReturnValue.getElementType();
+    llvm::Type *SlotTy = ErrDst.getElementType();
     if (V->getType() != SlotTy) {
       if (V->getType()->isIntegerTy() && SlotTy->isIntegerTy()) {
         V = Builder.CreateIntCast(V, SlotTy, false);
@@ -1870,10 +1873,6 @@ void CodeGenFunction::EmitHerbceptionThrow(const Expr *ErrorValue,
       } else if (V->getType()->isIntegerTy() && SlotTy->isPointerTy()) {
         V = Builder.CreateIntToPtr(V, SlotTy);
       } else if (SlotTy->isStructTy() || SlotTy->isArrayTy()) {
-        // Scalar error value stored into an aggregate slot (e.g. a struct
-        // return type): store through a bitcast of the address to the value
-        // type so the scalar occupies the first bytes of the slot, truncated
-        // to the slot size so the store cannot overflow into adjacent slots.
         unsigned SlotBits = CGM.getDataLayout().getTypeAllocSize(SlotTy) * 8;
         llvm::Type *IntTy = Builder.getIntNTy(SlotBits);
         llvm::Value *Scalar = V;
@@ -1883,9 +1882,9 @@ void CodeGenFunction::EmitHerbceptionThrow(const Expr *ErrorValue,
         if (Scalar->getType()->getPrimitiveSizeInBits() > SlotBits)
           Scalar = Builder.CreateTrunc(Scalar, IntTy);
         llvm::Value *P = Builder.CreateBitCast(
-            ReturnValue.emitRawPointer(*this), Builder.getPtrTy());
+            ErrDst.emitRawPointer(*this), Builder.getPtrTy());
         auto *I = Builder.CreateAlignedStore(
-            Scalar, P, ReturnValue.getAlignment());
+            Scalar, P, ErrDst.getAlignment());
         addInstToCurrentSourceAtom(I, I->getValueOperand());
         V = nullptr;
       } else {
@@ -1893,21 +1892,17 @@ void CodeGenFunction::EmitHerbceptionThrow(const Expr *ErrorValue,
       }
     }
     if (V && V->getType() == SlotTy) {
-      auto *I = Builder.CreateStore(V, ReturnValue);
+      auto *I = Builder.CreateStore(V, ErrDst);
       addInstToCurrentSourceAtom(I, I->getValueOperand());
     }
   } else if (getEvaluationKind(EV->getType()) == TEK_Complex) {
-    EmitComplexExprIntoLValue(EV, MakeAddrLValue(ReturnValue, EV->getType()),
+    EmitComplexExprIntoLValue(EV, MakeAddrLValue(ErrDst, EV->getType()),
                               /*isInit*/ true);
   } else {
-    // The error value is an aggregate. The slot is typed as the coerced
-    // {T, i1} payload, which need not be a struct at all: when the payload
-    // happens to be at least as large as the error, the union is typed as the
-    // payload, so a payload of (say) i64 leaves an i64-typed slot. Emitting the
-    // aggregate straight into it would GEP a field out of a non-struct
-    // address, so build it in a temp of its own type and copy the bytes over.
+    // The error value is an aggregate. Build it in a temp of its own type and
+    // copy the bytes into the error staging slot when the types differ.
     llvm::Type *ErrIRTy = ConvertTypeForMem(EV->getType());
-    if (ErrIRTy != ReturnValue.getElementType()) {
+    if (ErrIRTy != ErrDst.getElementType()) {
       Address Tmp = CreateMemTemp(EV->getType(), "herb.err");
       EmitAggExpr(EV, AggValueSlot::forAddr(
                          Tmp, Qualifiers(), AggValueSlot::IsDestructed,
@@ -1917,11 +1912,11 @@ void CodeGenFunction::EmitHerbceptionThrow(const Expr *ErrorValue,
       const llvm::DataLayout &DL = CGM.getDataLayout();
       uint64_t Size = std::min<uint64_t>(
           DL.getTypeStoreSize(ErrIRTy),
-          DL.getTypeStoreSize(ReturnValue.getElementType()));
-      Builder.CreateMemCpy(ReturnValue, Tmp, Size);
+          DL.getTypeStoreSize(ErrDst.getElementType()));
+      Builder.CreateMemCpy(ErrDst, Tmp, Size);
     } else {
       EmitAggExpr(EV,
-                  AggValueSlot::forAddr(ReturnValue, Qualifiers(),
+                  AggValueSlot::forAddr(ErrDst, Qualifiers(),
                                         AggValueSlot::IsDestructed,
                                         AggValueSlot::DoesNotNeedGCBarriers,
                                         AggValueSlot::IsNotAliased,
@@ -2392,29 +2387,32 @@ RValue CodeGenFunction::EmitHerbceptionTry(const CXXTryExpr *E) {
             EmittedErrorReturn = true;
           } else {
             // Discriminant-only mode (wasm): the error travels through the
-            // payload slot, so keep storing it into ReturnValue.
-            llvm::Value *Coerced = CoerceToSlot(StdErr, ReturnValue);
-            auto *I = Builder.CreateStore(Coerced, ReturnValue);
+            // staging slot and the epilogue moves it into the payload slot
+            // after the function's cleanups have run.
+            llvm::Value *Coerced =
+                CoerceToSlot(StdErr, HerbceptionErrorSlot);
+            auto *I = Builder.CreateStore(Coerced, HerbceptionErrorSlot);
             addInstToCurrentSourceAtom(I, I->getValueOperand());
           }
         }
       } else if (FnRetTy->isVoidType()) {
-        // A void throws function's return slot holds the error value
+        // A void throws function's error slot holds the error value
         // (std::error / E); store the payload into it on the error path.
-        llvm::Value *Coerced = CoerceToSlot(Success, ReturnValue);
-        auto *I = Builder.CreateStore(Coerced, ReturnValue);
+        llvm::Value *Coerced = CoerceToSlot(Success, HerbceptionErrorSlot);
+        auto *I = Builder.CreateStore(Coerced, HerbceptionErrorSlot);
         addInstToCurrentSourceAtom(I, I->getValueOperand());
       } else if (getEvaluationKind(CallTy) == TEK_Scalar) {
-        auto *I = Builder.CreateStore(Success, ReturnValue);
+        auto *I = Builder.CreateStore(Success, HerbceptionErrorSlot);
         addInstToCurrentSourceAtom(I, I->getValueOperand());
       } else if (getEvaluationKind(CallTy) == TEK_Complex) {
-        EmitComplexExprIntoLValue(Call, MakeAddrLValue(ReturnValue, CallTy),
-                                  /*isInit*/ true);
+        EmitComplexExprIntoLValue(
+            Call, MakeAddrLValue(HerbceptionErrorSlot, CallTy),
+            /*isInit*/ true);
       } else {
         // Aggregate success value: the {T, i1} payload already holds it, so
-        // store it into the return slot instead of re-calling.
-        llvm::Value *Coerced = CoerceToSlot(Success, ReturnValue);
-        auto *I = Builder.CreateStore(Coerced, ReturnValue);
+        // store it into the staging slot instead of re-calling.
+        llvm::Value *Coerced = CoerceToSlot(Success, HerbceptionErrorSlot);
+        auto *I = Builder.CreateStore(Coerced, HerbceptionErrorSlot);
         addInstToCurrentSourceAtom(I, I->getValueOperand());
       }
       if (!EmittedErrorReturn)
