@@ -60,7 +60,7 @@ Task promise_dtor() { co_return; }
 // CIR-NEXT:      cir.call @_ZN4Task12promise_typeD1Ev(%[[PROMISE]])
 // CIR-NEXT:      %[[MEM:.*]] = cir.coro.intrinsic.free
 // CIR-NOT:       cir.call @_ZN4Task12promise_typeD1Ev
-// CIR:           cir.call @_ZdlPvm(%[[MEM]],
+// CIR:           cir.call @_ZdlPvm(%[[MEM]], {{.*}}) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR-NOT:       cir.call @_ZN4Task12promise_typeD1Ev
 // CIR:         }, exit : {
 // CIR-NOT:     cir.call @_ZN4Task12promise_typeD1Ev
@@ -68,7 +68,7 @@ Task promise_dtor() { co_return; }
 // OGCG-LABEL: define {{.*}} @_Z12promise_dtorv(
 // OGCG:       coro.cleanup:
 // OGCG-NEXT:    call void @_ZN4Task12promise_typeD1Ev(ptr {{.*}} %__promise)
-// OGCG:         call ptr @llvm.coro.free(
+// OGCG:         call ptr @llvm.coro.free.p0(
 
 TrivialTask param_dtor(Dtor p) {
   co_await std::suspend_always{};
@@ -97,7 +97,7 @@ TrivialTask param_dtor(Dtor p) {
 // OGCG:         %[[P_COPY:.+]] = alloca %struct.Dtor
 // OGCG:       coro.cleanup:
 // OGCG:         call void @_ZN4DtorD1Ev(ptr {{[^,]*}} %[[P_COPY]])
-// OGCG:         call ptr @llvm.coro.free(
+// OGCG:         call ptr @llvm.coro.free.p0(
 
 Task promise_and_params(Dtor a, int i, Dtor b) {
   Dtor local;
@@ -170,7 +170,7 @@ Task promise_and_params(Dtor a, int i, Dtor b) {
 // OGCG-NEXT:    call void @_ZN4Task12promise_typeD1Ev(ptr {{[^,]*}} %__promise)
 // OGCG:         call void @_ZN4DtorD1Ev(ptr {{[^,]*}} %[[B_COPY]])
 // OGCG:         call void @_ZN4DtorD1Ev(ptr {{[^,]*}} %[[A_COPY]])
-// OGCG:         call ptr @llvm.coro.free(
+// OGCG:         call ptr @llvm.coro.free.p0(
 
 // The promise constructor sees the parameter copies.
 struct PreviewTask {
@@ -485,7 +485,7 @@ ThrowingDtorTask destroy_throws(Dtor p) { co_return; }
 // CIR-EH-NEXT:     cir.yield
 // CIR-EH-NEXT:   } cleanup all {
 // CIR-NEXT:      %[[MEM:.*]] = cir.coro.intrinsic.free
-// CIR:           cir.call @_ZdlPvm(%[[MEM]],
+// CIR:           cir.call @_ZdlPvm(%[[MEM]], {{.*}}) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR:         }, exit : {
 
 // At -O1, the lifetime ends of the promise and of the parameter copy are
@@ -534,7 +534,7 @@ ThrowingDtorTask destroy_throws(Dtor p) { co_return; }
 // OGCG-EH-NEXT:            to label %{{.*}} unwind label %[[LPAD:.*]]
 // OGCG-EH:       [[LPAD]]:
 // OGCG-EH:         call void @_ZN4DtorD1Ev(
-// OGCG-EH:         call ptr @llvm.coro.free(
+// OGCG-EH:         call ptr @llvm.coro.free.p0(
 
 ThrowingDtorTask destroy_throws_noexcept(Dtor p) noexcept { co_return; }
 
@@ -591,7 +591,7 @@ Task param_destroy_throws(Dtor a, ThrowingDtor b, Dtor c) { co_return; }
 // CIR-EH-NEXT:     cir.yield
 // CIR-EH-NEXT:   } cleanup all {
 // CIR-NEXT:      %[[MEM:.*]] = cir.coro.intrinsic.free
-// CIR:           cir.call @_ZdlPvm(%[[MEM]],
+// CIR:           cir.call @_ZdlPvm(%[[MEM]], {{.*}}) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR:         }, exit : {
 
 // OGCG-EH-LABEL: define {{.*}} @_Z20param_destroy_throws4Dtor12ThrowingDtorS_(
@@ -602,4 +602,4 @@ Task param_destroy_throws(Dtor a, ThrowingDtor b, Dtor c) { co_return; }
 // OGCG-EH-NEXT:            to label %{{.*}} unwind label %[[LPAD:.*]]
 // OGCG-EH:       [[LPAD]]:
 // OGCG-EH:         call void @_ZN4DtorD1Ev(ptr {{[^,]*}} %[[A_COPY]])
-// OGCG-EH:         call ptr @llvm.coro.free(
+// OGCG-EH:         call ptr @llvm.coro.free.p0(
