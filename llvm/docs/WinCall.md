@@ -4,7 +4,7 @@
 
 WinCall is an x86-64 **calling convention for Windows and other PE/COFF
 targets** (Windows, Cygwin, MSYS and UEFI). It is spelled ``x86_wincallcc``
-in LLVM IR and corresponds to ``CallingConv::X86_WinCall`` (CC ID 128).
+in LLVM IR and corresponds to ``CallingConv::X86_WinCall`` (CC ID 129).
 
 Its purpose is to exploit the 16 additional general-purpose registers
 (R16-R31) introduced by Intel APX. On a conventional Windows x64 ABI only
@@ -494,7 +494,7 @@ Aggregates section above.)
 ## Implementation notes
 
 - IR calling convention: ``x86_wincallcc`` / ``CallingConv::X86_WinCall``
-  (CC ID 128).
+  (CC ID 129).
 - TableGen conventions in ``llvm/lib/Target/X86/X86CallingConv.td``:
   ``CC_X86_Win64_WinCall`` (arguments) and ``RetCC_X86_Win64_WinCall``
   (returns), dispatched from the root ``CC_X86_64`` convention.

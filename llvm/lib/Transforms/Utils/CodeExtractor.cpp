@@ -895,6 +895,7 @@ Function *CodeExtractor::constructFunctionDeclaration(
       case Attribute::CoroDestroyOnlyWhenComplete:
       case Attribute::CoroElideSafe:
       case Attribute::NoDivergenceSource:
+      case Attribute::AlwaysUniform:
       case Attribute::NoCreateUndefOrPoison:
       case Attribute::HerbThrows:
         continue;
@@ -991,8 +992,6 @@ Function *CodeExtractor::constructFunctionDeclaration(
       //  These are not really attributes.
       case Attribute::None:
       case Attribute::EndAttrKinds:
-      case Attribute::EmptyKey:
-      case Attribute::TombstoneKey:
       case Attribute::DeadOnReturn:
         llvm_unreachable("Not a function attribute");
       }
