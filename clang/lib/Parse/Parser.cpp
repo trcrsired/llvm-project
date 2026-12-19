@@ -84,8 +84,7 @@ public:
     // to LexTokensInString() above; 'IsReinjected' is for phase 4 tokens, so
     // we don't want that either here.
     SaveAndRestore SaveCurTok{P.Tok};
-    P.PP.EnterTokenStream(Tokens, /*DisableMacroExpansion=*/true,
-                          /*IsReinjected=*/false);
+    P.PP.EnterTokenStream(Tokens, TokenStreamMode::DisableMacroExpansion);
     P.ConsumeAnyToken();
     ExprResult Res = P.ParseExpression();
 

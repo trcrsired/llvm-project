@@ -845,7 +845,9 @@ CIRGenFunction::emitContinueStmt(const clang::ContinueStmt &s) {
     }
   }
   if (target && !target->continueLabel.empty())
-    cir::GotoOp::create(builder, loc, target->continueLabel);
+    cir::GotoOp::create(
+        builder, loc,
+        cir::LabelAttr::get(&getMLIRContext(), target->continueLabel));
   else
     builder.createContinue(loc);
 
@@ -905,7 +907,10 @@ mlir::LogicalResult CIRGenFunction::emitBreakStmt(const clang::BreakStmt &s) {
   // synthesized exit label then.
   if (!flowControlTargets.empty() &&
       !flowControlTargets.back().breakLabel.empty())
-    cir::GotoOp::create(builder, loc, flowControlTargets.back().breakLabel);
+    cir::GotoOp::create(
+        builder, loc,
+        cir::LabelAttr::get(&getMLIRContext(),
+                            flowControlTargets.back().breakLabel));
   else
     builder.createBreak(loc);
 
@@ -1335,7 +1340,8 @@ void CIRGenFunction::emitExpansionLabel(llvm::StringRef name,
   }
 
   builder.setInsertionPointToEnd(labelBlock);
-  cir::LabelOp::create(builder, loc, name);
+  cir::LabelOp::create(builder, loc,
+                       cir::LabelAttr::get(&getMLIRContext(), name));
 }
 
 mlir::LogicalResult CIRGenFunction::emitCXXExpansionStmtInstantiation(
