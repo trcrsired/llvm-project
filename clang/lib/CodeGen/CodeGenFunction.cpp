@@ -1447,6 +1447,18 @@ void CodeGenFunction::StartFunction(GlobalDecl GD, QualType RetTy,
       AutoreleaseResult = true;
   }
 
+  if (CurFnInfo && CurFnInfo->hasThrowsReturn()) {
+    if (llvm::Type *ErrTy = CurFnInfo->getHerbceptionErrorType()) {
+      HerbceptionErrorSlot =
+          CreateDefaultAlignTempAlloca(ErrTy, "herb.err.slot");
+      if (auto *Alloca = dyn_cast<llvm::AllocaInst>(
+              HerbceptionErrorSlot.emitRawPointer(*this)))
+        Alloca->setMetadata(
+            llvm::LLVMContext::MD_coro_outside_frame,
+            llvm::MDNode::get(CGM.getLLVMContext(), {}));
+    }
+  }
+
   EmitStartEHSpec(CurCodeDecl);
 
   PrologueCleanupDepth = EHStack.stable_begin();
