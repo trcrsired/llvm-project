@@ -629,7 +629,6 @@ void baremetal::Linker::ConstructJob(Compilation &C, const JobAction &JA,
         CRTEnd =
             TC.getCompilerRTArgString(Args, "crtend", ToolChain::FT_Object);
         break;
-      }
       case ToolChain::RLT_VCRuntime:
         break;
       }
