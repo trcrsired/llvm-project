@@ -4738,6 +4738,30 @@ void CodeGenFunction::EmitFunctionEpilog(
   QualType RetTy = FI.getReturnType();
   const ABIArgInfo &RetAI = FI.getReturnInfo();
 
+  // A herbception (throws) error edge stages the error in HerbceptionErrorSlot
+  // so the function's cleanups (which may destroy an NRVO object living in the
+  // return slot) run before the return slot is overwritten. On the failure
+  // path move the staged error into the return slot now that cleanups are
+  // done. Indirect non-discriminant-only returns hand the error back in
+  // registers directly and do not touch the caller's payload object.
+  if (HerbceptionErrorSlot.isValid() && HerbceptionDiscriminant.isValid() &&
+      (!FI.hasThrowsSretReturn() || FI.hasThrowsDiscOnlyReturn())) {
+    llvm::Value *Failed = Builder.CreateLoad(HerbceptionDiscriminant);
+    llvm::BasicBlock *ErrBB = createBasicBlock("herb.epilog.err");
+    llvm::BasicBlock *ContBB = createBasicBlock("herb.epilog.cont");
+    Builder.CreateCondBr(Failed, ErrBB, ContBB);
+    EmitBlock(ErrBB);
+    const llvm::DataLayout &DL = CGM.getDataLayout();
+    uint64_t SrcSize =
+        DL.getTypeStoreSize(HerbceptionErrorSlot.getElementType());
+    uint64_t DstSize = DL.getTypeStoreSize(ReturnValue.getElementType());
+    uint64_t CopySize = SrcSize < DstSize ? SrcSize : DstSize;
+    if (CopySize != 0)
+      Builder.CreateMemCpy(ReturnValue, HerbceptionErrorSlot, CopySize);
+    Builder.CreateBr(ContBB);
+    EmitBlock(ContBB);
+  }
+
   switch (RetAI.getKind()) {
   case ABIArgInfo::InAlloca:
     // Aggregates get evaluated directly into the destination.  Sometimes we
@@ -4800,14 +4824,15 @@ void CodeGenFunction::EmitFunctionEpilog(
     } else if (FI.hasThrowsSretReturn()) {
       // What comes back is {E, i1}: the error, which only holds anything on
       // the failure path, and the discriminant. The error is read out of the
-      // payload slot, where the failure path stored it.
+      // staging slot, where the failure path stored it before its cleanups.
       llvm::Type *ErrTy = FI.getHerbceptionErrorType();
       auto *StructTy = llvm::StructType::get(
           getLLVMContext(),
           {ErrTy, llvm::Type::getInt1Ty(getLLVMContext())});
       RV = llvm::PoisonValue::get(StructTy);
       RV = Builder.CreateInsertValue(
-          RV, Builder.CreateLoad(ReturnValue.withElementType(ErrTy)), 0);
+          RV, Builder.CreateLoad(HerbceptionErrorSlot.withElementType(ErrTy)),
+          0);
       RV = Builder.CreateInsertValue(
           RV, Builder.CreateLoad(HerbceptionDiscriminant), 1);
     }
@@ -7432,6 +7457,8 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
       // into the return slot, set the discriminant, and take the error path.
       assert(this->ReturnValue.isValid() &&
              "throws function has no return value slot");
+      assert(HerbceptionErrorSlot.isValid() &&
+             "throws function has no error staging slot");
       llvm::BasicBlock *OkBB = createBasicBlock("herb.autoprop.ok");
       llvm::BasicBlock *ErrBB = createBasicBlock("herb.autoprop.err");
       // Auto-propagation returns the error to this frame's caller; mark it
@@ -7442,7 +7469,9 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
       EmitBlock(ErrBB);
       {
         RunCleanupsScope CleanupScope(*this);
-        Address Dst = this->ReturnValue;
+        // Stage the error away from the return slot: the cleanups below may
+        // destroy an NRVO object held in the return slot.
+        Address Dst = HerbceptionErrorSlot;
         if (Payload->getType() != Dst.getElementType()) {
           if (llvm::CastInst::isBitCastable(Payload->getType(),
                                             Dst.getElementType()))
