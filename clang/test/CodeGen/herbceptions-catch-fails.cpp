@@ -21,10 +21,10 @@ int bar(int x) return_failure{int} {
 // CHECK:         %{{.*}} = call { i32, i1 } @_Z3barDEiEi
 // CHECK:         %{{.*}} = extractvalue { i32, i1 } %{{.*}}, 0
 // CHECK:         %{{.*}} = extractvalue { i32, i1 } %{{.*}}, 1
-// CHECK:         getelementptr inbounds nuw %struct.__herb_catch_fails, ptr %{{.*}}, i32 0, i32 2
+// CHECK:         getelementptr inbounds nuw i8, ptr %{{.*}}, i64 8
 // CHECK:         %{{.*}} = zext i1 %{{.*}} to i8
 // CHECK:         store i8 %{{.*}}, ptr %{{.*}}, align 4
-// CHECK:         getelementptr inbounds nuw %struct.__herb_catch_fails, ptr %{{.*}}, i32 0, i32 0
+// CHECK:         getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // CHECK:         store i32 %{{.*}}, ptr %{{.*}}, align 4
 int foo(int x) {
   auto e = catch return_failure(bar(x));

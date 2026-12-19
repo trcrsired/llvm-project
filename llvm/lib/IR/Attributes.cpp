@@ -2567,7 +2567,6 @@ AttributeMask AttributeFuncs::typeIncompatible(Type *Ty, AttributeSet AS,
     // Attributes that only apply to pointers.
     if (ASK & ASK_SAFE_TO_DROP)
       Incompatible.addAttribute(Attribute::NoAlias)
-          .addAttribute(Attribute::NonNull)
           .addAttribute(Attribute::ReadNone)
           .addAttribute(Attribute::ReadOnly)
           .addAttribute(Attribute::Dereferenceable)
@@ -2592,10 +2591,11 @@ AttributeMask AttributeFuncs::typeIncompatible(Type *Ty, AttributeSet AS,
           .addAttribute(Attribute::AllocatedPointer);
   }
 
-    // Attributes that only apply to pointers or vectors of pointers.
+  // Attributes that only apply to pointers or vectors of pointers.
   if (!Ty->isPtrOrPtrVectorTy()) {
     if (ASK & ASK_SAFE_TO_DROP)
-      Incompatible.addAttribute(Attribute::Alignment);
+      Incompatible.addAttribute(Attribute::Alignment)
+          .addAttribute(Attribute::NonNull);
   }
 
   if (ASK & ASK_SAFE_TO_DROP) {
@@ -2898,4 +2898,16 @@ void AttributeFuncs::updateMinLegalVectorWidthAttr(Function &Fn,
     if (Width > OldWidth)
       Fn.addFnAttr("min-legal-vector-width", llvm::utostr(Width));
   }
+}
+
+AttributeSet AttributeFuncs::dropRetOnlyCaptureComponents(
+    LLVMContext &C, AttributeSet ParamAttrs, Type *RetTy) {
+  if (RetTy->isPointerTy())
+    return ParamAttrs;
+  CaptureInfo CI = ParamAttrs.getCaptureInfo();
+  if (capturesNothing(CI.getRetComponents() & ~CI.getOtherComponents()))
+    return ParamAttrs;
+  AttrBuilder B(C, ParamAttrs);
+  B.addCapturesAttr(CaptureInfo(CI.getOtherComponents()));
+  return AttributeSet::get(C, B);
 }

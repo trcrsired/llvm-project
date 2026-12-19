@@ -13,8 +13,8 @@ struct error { void *d; __SIZE_TYPE__ c; };
 // {float, float} type -- the imag component belongs at offset 4, not at the
 // union's second field.
 // CHECK-LABEL: define dso_local { { ptr, i64 }, i8 } @_Z2cfDri(i32 noundef %0)
-// CHECK: getelementptr inbounds nuw { float, float }, ptr %{{[0-9]+}}, i32 0, i32 0
-// CHECK: getelementptr inbounds nuw { float, float }, ptr %{{[0-9]+}}, i32 0, i32 1
+// CHECK: getelementptr inbounds nuw i8, ptr %{{[0-9]+}}, i64 0
+// CHECK: getelementptr inbounds nuw i8, ptr %{{[0-9]+}}, i64 4
 // CHECK: ret { { ptr, i64 }, i8 }
 _Complex float cf(int n) throws {
   _Complex float r;

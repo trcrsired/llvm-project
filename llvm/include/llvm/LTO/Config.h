@@ -106,6 +106,8 @@ struct Config {
   // that call lto::backend(), lto::thinBackend() or lto::opt() directly must
   // use LoadedPassPlugins.
   std::vector<std::string> PassPluginFilenames;
+  // "<plugin>,<arg>" values that lto::LTO::run() passes to pass plugins.
+  std::vector<std::string> PassPluginArgs;
   std::function<void(PassBuilder &)> PassBuilderCallback;
   std::optional<Reloc::Model> RelocModel = Reloc::PIC_;
   std::optional<CodeModel::Model> CodeModel;
@@ -396,13 +398,12 @@ struct LTOLLVMDiagnosticHandler : public DiagnosticHandler {
 // FIXME: This should not be required as diagnostic handler is not callback.
 struct LTOLLVMContext : LLVMContext {
 
-  LTOLLVMContext(const Config &C) : DiagHandler(C.DiagHandler) {
+  LTOLLVMContext(const Config &C)
+      : LLVMContext(C.LibraryOptions), DiagHandler(C.DiagHandler) {
     setDiscardValueNames(C.ShouldDiscardValueNames);
     enableDebugTypeODRUniquing();
     setDiagnosticHandler(
         std::make_unique<LTOLLVMDiagnosticHandler>(&DiagHandler), true);
-    if (C.LibraryOptions)
-      getLibraryOptions().assign(*C.LibraryOptions);
   }
   DiagnosticHandlerFunction DiagHandler;
 };
