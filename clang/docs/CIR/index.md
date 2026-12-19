@@ -40,8 +40,8 @@ ABILowering
 AnalysisBasedWarnings
 CleanupAndEHDesign
 CodeDuplication
-Herbceptions
 EmitPoints
+Herbceptions
 PointsToAnalysis
 ```
 

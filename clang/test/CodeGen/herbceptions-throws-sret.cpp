@@ -42,10 +42,10 @@ struct ThreeInts { int a, b, c; };     // 12 bytes: smaller than the error
 // guards: field 1 would land at offset 8 rather than 4 and read back as 0.
 // CHECK-LABEL: define dso_local { { ptr, i64 }, i1 } @_Z3twoDri(i32 noundef %0)
 // CHECK:         alloca { ptr, i64 }, align 8
-// CHECK-NOT:     getelementptr inbounds nuw { ptr, i64 }
-// CHECK:         getelementptr inbounds nuw %struct.TwoInts, ptr %{{[0-9]+}}, i32 0, i32 0
-// CHECK:         getelementptr inbounds nuw %struct.TwoInts, ptr %{{[0-9]+}}, i32 0, i32 1
-// CHECK-NOT:     getelementptr inbounds nuw { ptr, i64 }
+// CHECK-NOT:     getelementptr inbounds nuw i8, ptr %{{[0-9]+}}, i64 16
+// CHECK:         getelementptr inbounds nuw i8, ptr %{{[0-9]+}}, i64 0
+// CHECK:         getelementptr inbounds nuw i8, ptr %{{[0-9]+}}, i64 4
+// CHECK-NOT:     getelementptr inbounds nuw i8, ptr %{{[0-9]+}}, i64 16
 // CHECK:         ret { { ptr, i64 }, i1 }
 
 // 12 bytes: the union has two fields where ThreeInts has three, so addressing
@@ -53,10 +53,10 @@ struct ThreeInts { int a, b, c; };     // 12 bytes: smaller than the error
 // rather than merely miscompiling.
 // CHECK-LABEL: define dso_local { { ptr, i64 }, i1 } @_Z5threeDri(i32 noundef %0)
 // CHECK:         alloca { ptr, i64 }, align 8
-// CHECK:         getelementptr inbounds nuw %struct.ThreeInts, ptr %{{[0-9]+}}, i32 0, i32 0
-// CHECK:         getelementptr inbounds nuw %struct.ThreeInts, ptr %{{[0-9]+}}, i32 0, i32 1
-// CHECK:         getelementptr inbounds nuw %struct.ThreeInts, ptr %{{[0-9]+}}, i32 0, i32 2
-// CHECK-NOT:     getelementptr inbounds nuw { ptr, i64 }
+// CHECK:         getelementptr inbounds nuw i8, ptr %{{[0-9]+}}, i64 0
+// CHECK:         getelementptr inbounds nuw i8, ptr %{{[0-9]+}}, i64 4
+// CHECK:         getelementptr inbounds nuw i8, ptr %{{[0-9]+}}, i64 8
+// CHECK-NOT:     getelementptr inbounds nuw i8, ptr %{{[0-9]+}}, i64 16
 // CHECK:         ret { { ptr, i64 }, i1 }
 
 Small small(int n) throws { return Small{n, n}; }

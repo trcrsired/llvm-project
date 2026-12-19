@@ -2223,6 +2223,7 @@ def HerbceptionsCXXStdError : InheritableAttr {
                    C23<"gnu", "herbceptions_cxx_std_error">];
   let Subjects = SubjectList<[Struct], ErrorDiag>;
   let Documentation = [HerbceptionsCXXStdErrorDocs];
+  let SimpleHandler = 1;
 }
 
 def StructuralType : InheritableAttr {

@@ -421,10 +421,6 @@ void CIRGenModule::constructAttributeList(
     bool attrOnCallSite, bool isThunk) {
   callingConv = info.getCallingConvention();
 
-  auto addUnitAttr = [&](llvm::StringRef name) {
-    attrs.set(name, mlir::UnitAttr::get(&getMLIRContext()));
-  };
-
   // Herbception `throws` functions return through the normal path with an
   // error value, so they must not be marked noreturn in the IR even if the
   // C++ declaration carries [[noreturn]]. The frontend still uses the
@@ -437,7 +433,7 @@ void CIRGenModule::constructAttributeList(
   // Herbception (throws): mark functions and call sites returning {T, i1} so
   // the backend carries the discriminant out-of-band.
   if (info.hasThrowsReturn())
-    addUnitAttr("cir.throws");
+    attrs.set("cir.throws", mlir::UnitAttr::get(&getMLIRContext()));
 
   // TODO(cir): Implement/check the CSME Nonsecure call attribute here. This
   // requires being in CSME mode.
@@ -1795,7 +1791,7 @@ RValue CIRGenFunction::emitCall(const CIRGenFunctionInfo &funcInfo,
             }
             builder.createStore(loc, payload, scope.errorSlot);
             // Branching out of the enclosing scopes runs their cleanups.
-            cir::GotoOp::create(builder, loc, scope.handlerLabel);
+            cir::GotoOp::create(builder, loc, cir::LabelAttr::get(&getMLIRContext(), scope.handlerLabel));
           },
           [&](mlir::OpBuilder &b, mlir::Location elseLoc) {
             cir::YieldOp::create(b, elseLoc);

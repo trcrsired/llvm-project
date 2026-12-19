@@ -15,9 +15,9 @@
 // offset 4, and lands at offset 8 if the value is built as the union.
 //
 // CHECK-LABEL: define {{.*}} @_Z2cfDri(
-// CHECK:         getelementptr inbounds nuw { float, float }, ptr {{.*}}, i32 0, i32 1
+// CHECK:         getelementptr inbounds nuw i8, ptr {{.*}}, i64 4
 // CHECK:         store float {{.*}} align 4
-// CHECK-NOT:     getelementptr inbounds nuw { ptr, i64 }, ptr {{.*}}, i32 0, i32 1
+// CHECK-NOT:     getelementptr inbounds nuw i8, ptr {{.*}}, i64 8
 // CHECK:         ret
 
 // A payload the ABI returns indirectly is built straight into storage the
