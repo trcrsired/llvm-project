@@ -28,6 +28,7 @@ DataFlowAnalysisIntro
 FunctionEffectAnalysis
 AddressSanitizer
 HardwareAssistedAddressSanitizer
+WebAssemblyMemoryTagging
 ThreadSanitizer
 ConcurrencySanitizer
 MemorySanitizer
@@ -47,6 +48,7 @@ LTOVisibility
 ReturnAddressAuthenticationHardening
 SafeStack
 ShadowCallStack
+SourceFortification
 StructureProtection
 SourceBasedCodeCoverage
 StandardCPlusPlusModules
@@ -124,6 +126,7 @@ LLVMExceptionHandlingCodeGen
 * {doc}`FunctionEffectAnalysis`
 * {doc}`AddressSanitizer`
 * {doc}`HardwareAssistedAddressSanitizer`
+* {doc}`WebAssemblyMemoryTagging`
 * {doc}`ThreadSanitizer`
 * {doc}`MemorySanitizer`
 * {doc}`UndefinedBehaviorSanitizer`
@@ -207,6 +210,8 @@ LLVMExceptionHandlingCodeGen
 * {doc}`HardwareAssistedAddressSanitizerDesign`
 * {doc}`ConstantInterpreter`
 * {doc}`LLVMExceptionHandlingCodeGen`
+* {doc}`Herbceptions`
+* {doc}`HerbceptionsImplementation`
 
 # Indices and tables
 

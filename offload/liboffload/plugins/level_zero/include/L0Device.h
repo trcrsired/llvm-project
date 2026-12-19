@@ -24,7 +24,7 @@
 #include <cstdint>
 #include <limits>
 
-namespace llvm::omp::target::plugin {
+namespace llvm::offload::plugin {
 
 class LevelZeroPluginTy;
 
@@ -158,7 +158,8 @@ public:
   L0DeviceTy(GenericPluginTy &Plugin, int32_t DeviceId, int32_t NumDevices,
              ze_device_handle_t zeDevice, L0DriverTy &Driver,
              const std::string_view zeId, int32_t ComputeIndex)
-      : GenericDeviceTy(Plugin, DeviceId, NumDevices, SPIRVGridValues),
+      : GenericDeviceTy(Plugin, DeviceId, NumDevices,
+                        llvm::omp::SPIRVGridValues),
         L0Driver(Driver), zeDevice(zeDevice), zeId(zeId),
         ComputeIndex(ComputeIndex) {
     DeviceProperties.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
@@ -210,14 +211,18 @@ public:
     return IndirectAccessFlags;
   }
 
+  /// The caller must hold getMutex().
   size_t getNumGlobalModules() const { return GlobalModules.size(); }
   void addGlobalModule(ze_module_handle_t Module) {
+    std::lock_guard<std::mutex> Lock(Mutex);
     GlobalModules.push_back(Module);
   }
+  /// The caller must hold getMutex().
   ze_module_handle_t *getGlobalModulesArray() { return GlobalModules.data(); }
 
   L0ProgramTy *getProgramFromImage(MemoryBufferRef Image,
                                    ze_context_handle_t ZeContext) {
+    std::lock_guard<std::mutex> Lock(Mutex);
     for (auto &PGM : Programs)
       if (PGM.getMemoryBuffer() == Image && PGM.getZeContext() == ZeContext)
         return &PGM;
@@ -238,6 +243,7 @@ public:
     auto ImageOrErr = Builder.getELF();
     if (!ImageOrErr)
       return ImageOrErr.takeError();
+    std::lock_guard<std::mutex> Lock(Mutex);
     Programs.emplace_back(
         ImageId, *this, std::move(*ImageOrErr), Builder.getGlobalModule(),
         std::move(Builder.getModules()), Builder.getZeContext());
@@ -556,6 +562,8 @@ public:
                          GenericProfilerTy *ProfilerPtr) override;
   Error dataMemcpyImpl(void *DstPtr, const void *SrcPtr, int64_t Size,
                        AsyncInfoWrapperTy &AsyncInfoWrapper) override;
+  Error dataMemcpy3DImpl(const Copy3DDescTy &Copy,
+                         AsyncInfoWrapperTy &AsyncInfoWrapper) override;
   Error dataExchangeImpl(const void *SrcPtr, GenericDeviceTy &DstDev,
                          void *DstPtr, int64_t Size,
                          AsyncInfoWrapperTy &AsyncInfoWrapper,
@@ -611,5 +619,5 @@ public:
   Expected<void *> getNativeQueueHandle(__tgt_async_info *AsyncInfo) override;
 };
 
-} // namespace llvm::omp::target::plugin
+} // namespace llvm::offload::plugin
 #endif // OPENMP_LIBOMPTARGET_PLUGINS_NEXTGEN_LEVEL_ZERO_L0DEVICE_H

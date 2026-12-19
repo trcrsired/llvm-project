@@ -26,6 +26,7 @@ add_llvm_component_library(LLVMScalarOpts
   GVNHoist.cpp
   GVNSink.cpp
   HerbceptionsLegacyEHFold.cpp
+  HoistZeroCostConditionalValues.cpp
   IVUsersPrinter.cpp
   InductiveRangeCheckElimination.cpp
   IndVarSimplify.cpp

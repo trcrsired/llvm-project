@@ -27,8 +27,8 @@ Big big(int n) throws {
 // Smaller than the error: the slot is sized for {ptr, i64}, but every payload
 // field is addressed through %struct.TwoInts.
 // CHECK-LABEL: define dso_local { { ptr, i64 }, i8 } @_Z3twoDri(i32 noundef %0)
-// CHECK: getelementptr inbounds nuw %struct.TwoInts, ptr %{{[0-9]+}}, i32 0, i32 0
-// CHECK: getelementptr inbounds nuw %struct.TwoInts, ptr %{{[0-9]+}}, i32 0, i32 1
+// CHECK: getelementptr inbounds nuw i8, ptr %{{[0-9]+}}, i64 0
+// CHECK: getelementptr inbounds nuw i8, ptr %{{[0-9]+}}, i64 4
 // CHECK: ret { { ptr, i64 }, i8 }
 TwoInts two(int n) throws {
   return {n, n + 1};
@@ -36,9 +36,9 @@ TwoInts two(int n) throws {
 
 // 12 bytes: the union has two fields where ThreeInts has three.
 // CHECK-LABEL: define dso_local { { ptr, i64 }, i8 } @_Z5threeDri(i32 noundef %0)
-// CHECK: getelementptr inbounds nuw %struct.ThreeInts, ptr %{{[0-9]+}}, i32 0, i32 0
-// CHECK: getelementptr inbounds nuw %struct.ThreeInts, ptr %{{[0-9]+}}, i32 0, i32 1
-// CHECK: getelementptr inbounds nuw %struct.ThreeInts, ptr %{{[0-9]+}}, i32 0, i32 2
+// CHECK: getelementptr inbounds nuw i8, ptr %{{[0-9]+}}, i64 0
+// CHECK: getelementptr inbounds nuw i8, ptr %{{[0-9]+}}, i64 4
+// CHECK: getelementptr inbounds nuw i8, ptr %{{[0-9]+}}, i64 8
 // CHECK: ret { { ptr, i64 }, i8 }
 ThreeInts three(int n) throws {
   return {n, n + 1, n + 2};

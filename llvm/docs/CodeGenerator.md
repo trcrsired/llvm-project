@@ -1938,7 +1938,7 @@ The following target-specific calling conventions are known to backend:
 * **x86_WinCall** --- The WinCall calling convention for Windows x86-64 (APX).
   It is the default calling convention for the ``x86_64apx-windows-*`` triples
   and passes up to eight integer and eight FP/SIMD arguments in registers,
-  allocated independently. See {doc}`WinCall` for details (CC ID = 128).
+  allocated independently. See {doc}`WinCall` for details (CC ID = 129).
 
 (X86 addressing mode)=
 

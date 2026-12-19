@@ -260,7 +260,7 @@ def CConvAMDGPU_Gfx : LLVM_EnumAttrCase<"AMDGPU_Gfx", "amdgpu_gfxcc",
 def CConvM68k_INTR : LLVM_EnumAttrCase<"M68k_INTR", "m68k_intrcc", "M68k_INTR",
                                        101>;
 def CConvX86_WinCall : LLVM_EnumAttrCase<"X86_WinCall", "x86_wincallcc",
-                                         "X86_WinCall", 128>;
+                                         "X86_WinCall", 129>;
 
 def CConvEnum : LLVM_CEnumAttr<
     "CConv",
@@ -730,6 +730,22 @@ def Visibility : LLVM_EnumAttr<
     "::llvm::GlobalValue::VisibilityTypes",
     "LLVM GlobalValue Visibility",
     [VisibilityDefault, VisibilityHidden, VisibilityProtected]> {
+  let cppNamespace = "::mlir::LLVM";
+}
+
+def DLLStorageClassDefault
+    : LLVM_EnumAttrCase<"Default", "", "DefaultStorageClass", 0>;
+def DLLStorageClassDLLImport
+    : LLVM_EnumAttrCase<"DLLImport", "dllimport", "DLLImportStorageClass", 1>;
+def DLLStorageClassDLLExport
+    : LLVM_EnumAttrCase<"DLLExport", "dllexport", "DLLExportStorageClass", 2>;
+
+def DLLStorageClass : LLVM_EnumAttr<
+    "DLLStorageClass",
+    "::llvm::GlobalValue::DLLStorageClassTypes",
+    "LLVM GlobalValue DLLStorageClass",
+    [DLLStorageClassDefault, DLLStorageClassDLLImport,
+     DLLStorageClassDLLExport]> {
   let cppNamespace = "::mlir::LLVM";
 }
 
