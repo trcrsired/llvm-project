@@ -140,7 +140,7 @@ static bool areCompatibleMultiplicandTypes(MMATypes a, MMATypes b) {
 //    the custom parser infers them).
 template <typename OpTy>
 static LogicalResult verifyMmaPreconditions(OpTy op) {
-  static constexpr std::array<StringRef, 3> segmentNames{"A", "B", "C"};
+  static const std::array<StringRef, 3> segmentNames{"A", "B", "C"};
   for (unsigned i = 0; i < segmentNames.size(); ++i)
     if (op.getODSOperands(i).empty())
       return op.emitOpError("requires a non-empty ")

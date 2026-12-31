@@ -1581,9 +1581,24 @@ CodeGenFunction::EmitAutoVarAlloca(const VarDecl &D) {
       // The named return value optimization: allocate this variable in the
       // return slot, so that we can elide the copy when returning this
       // variable (C++0x [class.copy]p34).
-      AllocaAddr =
-          RawAddress(ReturnValue.emitRawPointer(*this),
-                     ReturnValue.getElementType(), ReturnValue.getAlignment());
+      //
+      // A herbception (throws) function's direct return slot is sized for
+      // max(T, E) and therefore typed as the union representation, not as T.
+      // The NRVO variable is still an object of type T: giving it the union
+      // LLVM type makes field GEPs use the union's field indices (and run off
+      // the end of the struct for records with more fields than the union),
+      // while the AST still lays the fields out as T. View the same storage
+      // through T's LLVM type instead.
+      llvm::Type *NRVOAllocaTy = ReturnValue.getElementType();
+      CharUnits NRVOAlignment = ReturnValue.getAlignment();
+      if (CurFnInfo && CurFnInfo->hasThrowsReturn() && ReturnValue.isValid()) {
+        NRVOAllocaTy = ConvertTypeForMem(Ty);
+        CharUnits const TyAlignment = CGM.getNaturalTypeAlignment(Ty);
+        if (NRVOAlignment < TyAlignment)
+          NRVOAlignment = TyAlignment;
+      }
+      AllocaAddr = RawAddress(ReturnValue.emitRawPointer(*this),
+                              NRVOAllocaTy, NRVOAlignment);
       address = MaybeCastStackAddressSpace(AllocaAddr, Ty.getAddressSpace());
 
       if (const auto *RD = Ty->getAsRecordDecl()) {

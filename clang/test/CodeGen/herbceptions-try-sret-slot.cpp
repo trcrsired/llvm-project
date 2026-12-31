@@ -5,14 +5,14 @@
 // RUN: %clang_cc1 -std=c++20 -triple wasm32-unknown-wasip1 -fherbceptions -emit-llvm -discard-value-names %s -o %t.w32.ll
 // RUN: FileCheck --input-file=%t.w32.ll --check-prefixes=CHECK,W32 %s
 
-// try() mirrors the callee's error payload into the enclosing function's
-// return slot on the success path as well as the error path, so the slot is
-// defined on both. That is only valid while the slot is pure error storage:
-// in a non-void throws function the slot is the union{T,E} that may already
-// hold the live return object -- an indirect payload is constructed directly
-// in the herbthrows_sret storage, and NRVO aliases a local into it. Writing the
-// error-sized value there then corrupts the object's fields. The mirror must
-// only be emitted for void throws functions, whose slot is always error-only.
+// try() stages an auto-propagated error in the function's error slot, away
+// from the return slot. In a non-void throws function the return slot is the
+// union{T,E} that may already hold the live return object -- an indirect
+// payload is constructed directly in the herbthrows_sret storage, and NRVO
+// aliases a local into it -- so writing the error there before cleanups would
+// corrupt the object. The epilogue moves the staged error into the return
+// location after cleanups on the failure path; the success arm must leave the
+// return slot alone.
 
 namespace std {
 struct error_domain_singleton {};
@@ -37,8 +37,8 @@ int intcall(int) throws;
 // W32:        call i1 @_Z6calleeDri
 // CHECK:      br i1 {{.*}}, label %[[ERR:[0-9]+]], label %[[OK:[0-9]+]]
 // CHECK:    [[ERR]]:
-// X86:        store { ptr, i64 } {{.*}}, ptr %0
-// W32:        store { ptr, i32 } {{.*}}, ptr %0
+// X86:        store { ptr, i64 } {{.*}}, ptr %4
+// W32:        store { ptr, i32 } {{.*}}, ptr %4
 // CHECK:      store i1 true
 // CHECK:    [[OK]]:
 // CHECK-NOT:  store { ptr, {{.*}} } {{.*}}, ptr %0
@@ -59,6 +59,8 @@ Str f(int n) throws {
 // W32:        call i1 @_Z7intcallDri
 // CHECK:      br i1 {{.*}}, label %[[ERR2:[0-9]+]], label %[[OK2:[0-9]+]]
 // CHECK:    [[ERR2]]:
+// X86:        store { ptr, i64 } {{.*}}, ptr %4
+// W32:        store { ptr, i32 } {{.*}}, ptr %4
 // CHECK:      store i1 true
 // CHECK:    [[OK2]]:
 // CHECK-NOT:  store { ptr, {{.*}} } {{.*}}, ptr %0

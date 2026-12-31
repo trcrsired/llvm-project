@@ -3740,8 +3740,6 @@ LValue CodeGenFunction::EmitDeclRefLValue(const DeclRefExpr *E) {
     // Check for captured variables.
     if (E->refersToEnclosingVariableOrCapture()) {
       VD = VD->getCanonicalDecl();
-      if (auto *FD = LambdaCaptureFields.lookup(VD))
-        return EmitCapturedFieldLValue(*this, FD, CXXABIThisValue);
       if (CapturedStmtInfo) {
         auto I = LocalDeclMap.find(VD);
         if (I != LocalDeclMap.end()) {
@@ -3758,9 +3756,15 @@ LValue CodeGenFunction::EmitDeclRefLValue(const DeclRefExpr *E) {
             CapLVal.setNontemporal(/*Value=*/true);
           return CapLVal;
         }
-        LValue CapLVal =
-            EmitCapturedFieldLValue(*this, CapturedStmtInfo->lookup(VD),
-                                    CapturedStmtInfo->getContextValue());
+      }
+      if (auto *FD = LambdaCaptureFields.lookup(VD))
+        return EmitCapturedFieldLValue(*this, FD, CXXABIThisValue);
+      // Use the captured field if the region has one. An inlined region with
+      // no outer region has none; then use the original variable below.
+      if (const FieldDecl *FD =
+              CapturedStmtInfo ? CapturedStmtInfo->lookup(VD) : nullptr) {
+        LValue CapLVal = EmitCapturedFieldLValue(
+            *this, FD, CapturedStmtInfo->getContextValue());
         Address LValueAddress = CapLVal.getAddress();
         CapLVal = MakeAddrLValue(Address(LValueAddress.emitRawPointer(*this),
                                          LValueAddress.getElementType(),
@@ -3776,9 +3780,15 @@ LValue CodeGenFunction::EmitDeclRefLValue(const DeclRefExpr *E) {
         return CapLVal;
       }
 
-      assert(isa<BlockDecl>(CurCodeDecl));
-      Address addr = GetAddrOfBlockDecl(VD);
-      return MakeAddrLValue(addr, T, AlignmentSource::Decl);
+      // Outside a block capture, a global variable has no capture here; it is
+      // used directly below.
+      if (!VD->hasGlobalStorage() ||
+          (BlockInfo && isa_and_nonnull<BlockDecl>(CurCodeDecl) &&
+           cast<BlockDecl>(CurCodeDecl)->capturesVariable(VD))) {
+        assert(isa<BlockDecl>(CurCodeDecl));
+        Address addr = GetAddrOfBlockDecl(VD);
+        return MakeAddrLValue(addr, T, AlignmentSource::Decl);
+      }
     }
   }
 
@@ -7359,6 +7369,24 @@ RValue CodeGenFunction::EmitCall(QualType CalleeType,
   RValue Call = EmitCall(FnInfo, Callee, ReturnValue, Args, &LocalCallOrInvoke,
                          E == MustTailCall, E->getExprLoc());
 
+  // OpenCL and CUDA/HIP device code allow a less accurate sqrt, so attach the
+  // allowed error to the library call.
+  if ((getLangOpts().OpenCL || getLangOpts().CUDAIsDevice) &&
+      !getLangOpts().NoBuiltin && LocalCallOrInvoke &&
+      LocalCallOrInvoke->getType()->isFPOrFPVectorTy()) {
+    const FunctionDecl *FD = dyn_cast_or_null<FunctionDecl>(TargetDecl);
+    if (FD && FD->getIdentifier() && FD->getName() == "sqrt" &&
+        FD->getDeclContext()->getRedeclContext()->isTranslationUnit() &&
+        FD->isExternallyVisible() && !FD->isFunctionTemplateSpecialization() &&
+        FD->getNumParams() == 1 &&
+        getContext().hasSameUnqualifiedType(FD->getParamDecl(0)->getType(),
+                                            FD->getReturnType()) &&
+        CGM.getCXXABI().getMangleContext().shouldMangleDeclName(FD)) {
+      SetSqrtFPAccuracy(LocalCallOrInvoke,
+                        E->getFPFeaturesInEffect(getLangOpts()));
+    }
+  }
+
   if (auto *CalleeDecl = dyn_cast_or_null<FunctionDecl>(TargetDecl)) {
     if (CalleeDecl->hasAttr<RestrictAttr>() ||
         CalleeDecl->hasAttr<MallocSpanAttr>() ||
@@ -7426,7 +7454,21 @@ void CodeGenFunction::SetFPAccuracy(llvm::Value *Val, float Accuracy) {
   cast<llvm::Instruction>(Val)->setMetadata(llvm::LLVMContext::MD_fpmath, Node);
 }
 
-void CodeGenFunction::SetSqrtFPAccuracy(llvm::Value *Val) {
+bool CodeGenFunction::setPragmaFPAccuracy(llvm::Value *Val,
+                                          FPOptions FPFeatures) {
+  std::optional<float> ULPs = FPFeatures.getFPAccuracyULPs();
+  if (!ULPs)
+    return false;
+  SetFPAccuracy(Val, *ULPs);
+  return true;
+}
+
+void CodeGenFunction::SetSqrtFPAccuracy(llvm::Value *Val,
+                                        FPOptions FPFeatures) {
+  // The pragma overrides the language default.
+  if (setPragmaFPAccuracy(Val, FPFeatures))
+    return;
+
   llvm::Type *EltTy = Val->getType()->getScalarType();
   if (!EltTy->isFloatTy() && !EltTy->isHalfTy())
     return;
@@ -7448,7 +7490,11 @@ void CodeGenFunction::SetSqrtFPAccuracy(llvm::Value *Val) {
   }
 }
 
-void CodeGenFunction::SetDivFPAccuracy(llvm::Value *Val) {
+void CodeGenFunction::SetDivFPAccuracy(llvm::Value *Val, FPOptions FPFeatures) {
+  // The pragma overrides the language default.
+  if (setPragmaFPAccuracy(Val, FPFeatures))
+    return;
+
   llvm::Type *EltTy = Val->getType()->getScalarType();
   if (!EltTy->isFloatTy() && !EltTy->isHalfTy())
     return;
