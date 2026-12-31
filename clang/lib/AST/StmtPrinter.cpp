@@ -246,6 +246,12 @@ void StmtPrinter::PrintFPPragmas(CompoundStmt *S) {
     }
     OS << NL;
   }
+
+  if (FPO.hasFPAccuracyOverride()) {
+    Indent() << "#pragma clang fp accuracy(";
+    FPOptions::printFPAccuracy(OS, FPO.getFPAccuracyOverride());
+    OS << ')' << NL;
+  }
 }
 
 void StmtPrinter::PrintRawDecl(Decl *D) {
@@ -1020,6 +1026,11 @@ void StmtPrinter::VisitOMPTaskwaitDirective(OMPTaskwaitDirective *Node) {
 
 void StmtPrinter::VisitOMPAssumeDirective(OMPAssumeDirective *Node) {
   Indent() << "#pragma omp assume";
+  PrintOMPExecutableDirective(Node);
+}
+
+void StmtPrinter::VisitOMPTaskgraphDirective(OMPTaskgraphDirective *Node) {
+  Indent() << "#pragma omp taskgraph";
   PrintOMPExecutableDirective(Node);
 }
 
