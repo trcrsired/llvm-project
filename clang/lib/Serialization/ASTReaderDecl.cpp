@@ -150,8 +150,6 @@ class ASTDeclReader : public DeclVisitor<ASTDeclReader, void> {
   const GlobalDeclID ThisDeclID;
   const SourceLocation ThisDeclLoc;
 
-  using RecordData = ASTReader::RecordData;
-
   TypeID DeferredTypeID = 0;
   unsigned AnonymousDeclNumber = 0;
   GlobalDeclID NamedDeclForTagDecl = GlobalDeclID();
@@ -3443,6 +3441,18 @@ DeclContext *ASTDeclReader::getPrimaryContextForMerging(ASTReader &Reader,
   return nullptr;
 }
 
+/// If D is a friend declared in an implicit instantiation of a class template,
+/// return the canonical declaration of that class.
+static const Decl *getInstantiatedFriendClassForMerging(const NamedDecl *D) {
+  if (D->getFriendObjectKind() == Decl::FOK_None ||
+      !D->getDeclContext()->getRedeclContext()->isFileContext())
+    return nullptr;
+  const auto *RD = dyn_cast<CXXRecordDecl>(D->getLexicalDeclContext());
+  if (!RD || RD->getTemplateSpecializationKind() != TSK_ImplicitInstantiation)
+    return nullptr;
+  return RD->getCanonicalDecl();
+}
+
 ASTDeclReader::FindExistingResult::~FindExistingResult() {
   // Record that we had a typedef name for linkage whether or not we merge
   // with that declaration.
@@ -3457,6 +3467,8 @@ ASTDeclReader::FindExistingResult::~FindExistingResult() {
     return;
 
   DeclarationName Name = New->getDeclName();
+  if (const Decl *Class = getInstantiatedFriendClassForMerging(New))
+    Reader.InstantiatedFriendsForMerging[{Class, Name}].push_back(New);
   DeclContext *DC = New->getDeclContext()->getRedeclContext();
   if (needsAnonymousDeclarationNumber(New)) {
     setAnonymousDeclForMerging(Reader, New->getLexicalDeclContext(),
@@ -3656,6 +3668,14 @@ ASTDeclReader::FindExistingResult ASTDeclReader::findExisting(NamedDecl *D) {
                                     TypedefNameForLinkage);
     }
   } else if (DeclContext *MergeDC = getPrimaryContextForMerging(Reader, DC)) {
+    if (const Decl *Class = getInstantiatedFriendClassForMerging(D)) {
+      auto It = Reader.InstantiatedFriendsForMerging.find({Class, Name});
+      if (It != Reader.InstantiatedFriendsForMerging.end())
+        for (NamedDecl *Existing : It->second)
+          if (C.isSameEntity(Existing, D))
+            return FindExistingResult(Reader, D, Existing, AnonymousDeclNumber,
+                                      TypedefNameForLinkage);
+    }
     DeclContext::lookup_result R = MergeDC->noload_lookup(Name);
     for (DeclContext::lookup_iterator I = R.begin(), E = R.end(); I != E; ++I) {
       if (NamedDecl *Existing = getDeclForMerging(*I, TypedefNameForLinkage,

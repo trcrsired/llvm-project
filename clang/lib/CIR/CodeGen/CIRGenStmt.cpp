@@ -358,6 +358,8 @@ mlir::LogicalResult CIRGenFunction::emitStmt(const Stmt *s,
     return emitOMPTaskDirective(cast<OMPTaskDirective>(*s));
   case Stmt::OMPTaskgroupDirectiveClass:
     return emitOMPTaskgroupDirective(cast<OMPTaskgroupDirective>(*s));
+  case Stmt::OMPTaskgraphDirectiveClass:
+    return emitOMPTaskgraphDirective(cast<OMPTaskgraphDirective>(*s));
   case Stmt::OMPFlushDirectiveClass:
     return emitOMPFlushDirective(cast<OMPFlushDirective>(*s));
   case Stmt::OMPDepobjDirectiveClass:
@@ -765,8 +767,12 @@ mlir::LogicalResult CIRGenFunction::emitReturnStmt(const ReturnStmt &s) {
     // returns the stored value directly and drops the slot.
     cir::AllocaOp retAlloca =
         mlir::cast<cir::AllocaOp>(fnRetAlloca->getDefiningOp());
-    mlir::Value value = cir::LoadOp::create(
-        builder, loc, retAlloca.getAllocaType(), *fnRetAlloca);
+    mlir::Value value =
+        mlir::isa<cir::CUDADeviceSurfaceType>(retAlloca.getAllocaType())
+            ? builder.createLoad(
+                  loc, Address(*fnRetAlloca, returnValue.getAlignment()))
+            : cir::LoadOp::create(builder, loc, retAlloca.getAllocaType(),
+                                  *fnRetAlloca);
 
     // Herbception (throws): wrap the payload into the shaped {T, i1} result.
     if (curFnInfo && curFnInfo->hasThrowsReturn())
@@ -1804,8 +1810,11 @@ void CIRGenFunction::emitReturnOfRValue(mlir::Location loc, RValue rv,
   // returns the stored value directly and drops the slot.
   cir::AllocaOp retAlloca =
       mlir::cast<cir::AllocaOp>(fnRetAlloca->getDefiningOp());
-  auto value = cir::LoadOp::create(builder, loc, retAlloca.getAllocaType(),
-                                   *fnRetAlloca);
+  auto value = mlir::isa<cir::CUDADeviceSurfaceType>(retAlloca.getAllocaType())
+                   ? builder.createLoad(
+                         loc, Address(*fnRetAlloca, returnValue.getAlignment()))
+                   : cir::LoadOp::create(
+                         builder, loc, retAlloca.getAllocaType(), *fnRetAlloca);
 
   cir::ReturnOp::create(builder, loc, {value});
 }

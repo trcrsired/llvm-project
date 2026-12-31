@@ -109,8 +109,6 @@ StringRef Triple::getArchTypeName(ArchType Kind) {
     return "powerpc";
   case ppcle:
     return "powerpcle";
-  case r600:
-    return "r600";
   case renderscript32:
     return "renderscript32";
   case renderscript64:
@@ -309,8 +307,6 @@ StringRef Triple::getArchTypePrefix(ArchType Kind) {
   // Intrinsics use amdgcn prefix.
   case amdgpu:
     return "amdgcn";
-  case r600:
-    return "r600";
 
   case bpfel:
   case bpfeb:
@@ -497,7 +493,6 @@ Triple::ArchType Triple::getArchTypeForLLVMName(StringRef Name) {
       .Case("ppc64le", ppc64le)
       .Case("amdgpu", amdgpu)
       .Case("amdgcn", amdgpu) // Legacy name
-      .Case("r600", r600)
       .Case("riscv32", riscv32)
       .Case("riscv64", riscv64)
       .Case("riscv32be", riscv32be)
@@ -655,7 +650,6 @@ Triple::ArchType Triple::parseArch(StringRef ArchName) {
                  Triple::mips64el)
           .StartsWith("amdgpu", Triple::amdgpu)
           .Case("amdgcn", Triple::amdgpu)
-          .Case("r600", Triple::r600)
           .Case("riscv32", Triple::riscv32)
           .Case("riscv64", Triple::riscv64)
           .Case("riscv32be", Triple::riscv32be)
@@ -1023,7 +1017,6 @@ static Triple::ObjectFormatType getDefaultFormat(const Triple &T) {
   case Triple::pisa:
   case Triple::ppc64le:
   case Triple::ppcle:
-  case Triple::r600:
   case Triple::renderscript32:
   case Triple::renderscript64:
   case Triple::riscv32be:
@@ -1798,7 +1791,6 @@ unsigned Triple::getArchPointerBitWidth(llvm::Triple::ArchType Arch) {
   case llvm::Triple::nvptx:
   case llvm::Triple::ppc:
   case llvm::Triple::ppcle:
-  case llvm::Triple::r600:
   case llvm::Triple::renderscript32:
   case llvm::Triple::riscv32:
   case llvm::Triple::riscv32be:
@@ -1912,7 +1904,6 @@ Triple Triple::get32BitArchVariant() const {
   case Triple::nvptx:
   case Triple::ppc:
   case Triple::ppcle:
-  case Triple::r600:
   case Triple::renderscript32:
   case Triple::riscv32:
   case Triple::riscv32be:
@@ -2015,7 +2006,6 @@ Triple Triple::get64BitArchVariant() const {
   case Triple::m68k:
   case Triple::msp430:
   case Triple::nanomips:
-  case Triple::r600:
   case Triple::shave:
   case Triple::sparcel:
   case Triple::tce:
@@ -2149,7 +2139,6 @@ Triple Triple::getBigEndianArchVariant() const {
   case Triple::nvptx64:
   case Triple::nvptx:
   case Triple::pisa:
-  case Triple::r600:
   case Triple::renderscript32:
   case Triple::renderscript64:
   case Triple::shave:
@@ -2294,7 +2283,6 @@ bool Triple::isLittleEndian() const {
   case Triple::pisa:
   case Triple::ppcle:
   case Triple::ppc64le:
-  case Triple::r600:
   case Triple::renderscript32:
   case Triple::renderscript64:
   case Triple::riscv32:
@@ -2337,7 +2325,6 @@ unsigned Triple::getDefaultWCharSize() const {
 bool Triple::supportsMathErrno() const {
   switch (getArch()) {
   case Triple::amdgpu:
-  case Triple::r600:
   case Triple::nvptx:
   case Triple::nvptx64:
   case Triple::spir:
@@ -2597,7 +2584,6 @@ Reloc::Model Triple::getDefaultRelocModel() const {
     // Win64 requires rip-rel addressing, so it is always PIC.
     return isOSDarwin() || isOSWindows() ? Reloc::PIC_ : Reloc::Static;
   case Triple::amdgpu:
-  case Triple::r600:
   case Triple::bpfel:
   case Triple::bpfeb:
   case Triple::lanai:

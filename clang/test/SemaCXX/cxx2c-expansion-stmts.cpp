@@ -1813,6 +1813,43 @@ consteval unsigned count_eight_byte(Args... args) {
 }
 }
 
+namespace GH226738 {
+
+template <int... vals>
+void f(auto...)
+{
+  template for (constexpr int I : {vals...}) {
+    static_assert([I](int r) { return I + r; }(I) == 2 * I);
+    constexpr auto x = [](int r) { return r; }(I);
+    static_assert(x == I);
+  }
+}
+
+void foo() {
+  f<1>();
+}
+
+}
+
+namespace GH211501 {
+
+void foo() {
+  int result = 0;
+  [&result]<typename... Ts> {
+    template for (auto f : {Ts{}...}) { ++result; }
+  }.operator()<int>();
+}
+
+void bar() {
+  static constexpr int arr[]{1, 2, 3};
+  int sum = 0;
+  [n = 5, &sum]<class = void>() {
+    template for (constexpr auto x : __FUNCTION__) { sum += n + x; }
+  }();
+}
+
+}
+
 template <> struct std::initializer_list<long> {}; // expected-error {{'std::initializer_list<long>' layout not recognized}}
 
 namespace gh245102 {
