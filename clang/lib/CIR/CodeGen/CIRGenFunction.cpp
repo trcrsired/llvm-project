@@ -395,8 +395,13 @@ cir::ReturnOp CIRGenFunction::LexicalScope::emitReturn(mlir::Location loc) {
       // wrap below.
       cir::AllocaOp retAlloca =
           mlir::cast<cir::AllocaOp>(cgf.fnRetAlloca->getDefiningOp());
-      value = cir::LoadOp::create(builder, loc, retAlloca.getAllocaType(),
-                                  *cgf.fnRetAlloca);
+      value = mlir::isa<cir::CUDADeviceSurfaceType>(retAlloca.getAllocaType())
+                  ? builder.createLoad(
+                        loc, Address(*cgf.fnRetAlloca,
+                                     cgf.returnValue.getAlignment()))
+                  : cir::LoadOp::create(builder, loc,
+                                        retAlloca.getAllocaType(),
+                                        *cgf.fnRetAlloca);
     } else if (cgf.curFnInfo && cgf.curFnInfo->hasThrowsReturn()) {
       // Herbception (throws) with void AST return type: the payload is the
       // error type. Create a default value (null) of the error type.
@@ -594,8 +599,11 @@ void CIRGenFunction::emitFunctionProlog(const FunctionArgList &args,
     // Location of the store to the param storage tracked as beginning of
     // the function body.
     mlir::Location fnBodyBegin = getLoc(bodyBeginLoc);
-    cir::StoreOp store = builder.CIRBaseBuilderTy::createStore(
-        fnBodyBegin, paramVal, addr.getPointer());
+    cir::StoreOp store =
+        mlir::isa<cir::CUDADeviceSurfaceType>(paramVal.getType())
+            ? builder.createStore(fnBodyBegin, paramVal, addr)
+            : builder.CIRBaseBuilderTy::createStore(fnBodyBegin, paramVal,
+                                                    addr.getPointer());
     if (hasScalarEvaluationKind(paramVar->getType()))
       decorateOperationWithTBAA(store,
                                 cgm.getTBAAAccessInfo(paramVar->getType()));
