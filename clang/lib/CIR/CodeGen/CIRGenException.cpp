@@ -429,7 +429,7 @@ void CIRGenFunction::emitCXXThrowExpr(const CXXThrowExpr *e) {
 
   const llvm::Triple &triple = getTarget().getTriple();
   if (cgm.getLangOpts().OpenMPIsTargetDevice &&
-      (triple.isNVPTX() || triple.isAMDGCN())) {
+      (triple.isNVPTX() || triple.isAMDGPU())) {
     cgm.errorNYI("emitCXXThrowExpr OpenMP with NVPTX or AMDGCN Triples");
     return;
   }
@@ -750,7 +750,7 @@ mlir::LogicalResult CIRGenFunction::emitCXXTryStmt(
   // If we encounter a try statement on in an OpenMP target region offloaded
   // to a GPU, we treat it as a basic block.
   const bool isTargetDevice =
-      (cgm.getLangOpts().OpenMPIsTargetDevice && (t.isNVPTX() || t.isAMDGCN()));
+      (cgm.getLangOpts().OpenMPIsTargetDevice && (t.isNVPTX() || t.isAMDGPU()));
   if (isTargetDevice) {
     cgm.errorNYI("emitCXXTryStmt: OpenMP target region offloaded to GPU");
     return mlir::success();
